@@ -1,0 +1,61 @@
+name: Build ReeseLab VST3
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  build-macos:
+    runs-on: macos-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Configure CMake (Universal arm64 + x86_64)
+        run: |
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64"
+
+      - name: Build VST3 and AU
+        run: |
+          cmake --build build --config Release --parallel --target ReeseLab_VST3 ReeseLab_AU
+
+      - name: Ad-hoc sign and package
+        run: |
+          mkdir -p dist
+          codesign --force --deep --sign - "build/ReeseLab_artefacts/Release/VST3/ReeseLab.vst3"
+          codesign --force --deep --sign - "build/ReeseLab_artefacts/Release/AU/ReeseLab.component"
+          cp -R "build/ReeseLab_artefacts/Release/VST3/ReeseLab.vst3" dist/
+          cp -R "build/ReeseLab_artefacts/Release/AU/ReeseLab.component" dist/
+          cd dist && zip -r ../ReeseLab-macOS-Universal.zip ReeseLab.vst3 ReeseLab.component
+
+      - name: Upload macOS artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ReeseLab-macOS-Universal
+          path: ReeseLab-macOS-Universal.zip
+
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Configure CMake (Windows x64)
+        run: cmake -S . -B build -A x64
+
+      - name: Build VST3
+        run: cmake --build build --config Release --parallel --target ReeseLab_VST3
+
+      - name: Package VST3
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path dist | Out-Null
+          Copy-Item -Recurse "build/ReeseLab_artefacts/Release/VST3/ReeseLab.vst3" dist/
+          Compress-Archive -Path dist/ReeseLab.vst3 -DestinationPath ReeseLab-Windows-x64.zip
+
+      - name: Upload Windows artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ReeseLab-Windows-x64
+          path: ReeseLab-Windows-x64.zip
